@@ -1,0 +1,278 @@
+<title>RotationCheck Session Sheet</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one narrow column, a clinical run sheet read top to bottom during the session */
+:root{
+  --bg:#f5f7f8; --paper:#ffffff; --fg:#17232b; --muted:#5c6b74; --line:#d7dfe3;
+  --accent:#1f6f8b; --accent-soft:#e3f0f5; --warn:#b5531c; --warn-soft:#fbeee5; --ok:#2f7d4f;
+  --sans:"IBM Plex Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0f1519; --paper:#162026; --fg:#e4ecf0; --muted:#93a4ad; --line:#2a3840;
+  --accent:#6cbcd8; --accent-soft:#1b3440; --warn:#f0965e; --warn-soft:#3a2418; --ok:#6fcf97; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1519; --paper:#162026; --fg:#e4ecf0; --muted:#93a4ad; --line:#2a3840;
+  --accent:#6cbcd8; --accent-soft:#1b3440; --warn:#f0965e; --warn-soft:#3a2418; --ok:#6fcf97; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:15px;line-height:1.55}
+.wrap{max-width:760px;margin:0 auto;padding-block:28px 60px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:22px}
+h1{font-size:1.55rem;margin:0;text-wrap:balance;letter-spacing:-.01em}
+h2{font-size:1.1rem;margin:0 0 4px;display:flex;gap:10px;align-items:baseline}
+h2 .step{font-family:var(--mono);font-size:.8rem;color:var(--accent);font-weight:600}
+.sub{color:var(--muted);margin:4px 0 0}
+section{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:18px;display:grid;gap:12px;min-width:0}
+.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+label.f{display:grid;gap:4px;font-size:.8rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+input[type=text],input[type=date],input[type=number],select,textarea{font:inherit;font-size:15px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 9px;width:100%;box-sizing:border-box;text-transform:none;letter-spacing:0}
+textarea{min-height:64px;resize:vertical}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.checks{display:grid;gap:6px}
+.checks label{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.checks input{margin-top:5px;accent-color:var(--accent)}
+.note{background:var(--accent-soft);border-radius:8px;padding:10px 12px;font-size:.92rem}
+.warn{background:var(--warn-soft);color:var(--fg);border-left:3px solid var(--warn);border-radius:6px;padding:10px 12px;font-size:.92rem}
+.script{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px 14px;font-size:1rem;line-height:1.75}
+.script p{margin:0 0 8px}.script p:last-child{margin:0}
+.en{color:var(--muted);font-size:.82rem;display:block}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.93rem}
+th,td{padding:6px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{font-size:.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-weight:600}
+td.c,th.c{text-align:center;width:44px}
+td.c input{accent-color:var(--accent);width:18px;height:18px;margin:0;cursor:pointer}
+.scores{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.score{border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.score b{display:block;font-family:var(--mono);font-size:1.25rem;font-variant-numeric:tabular-nums}
+.score span{font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.fms{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px}
+.fms label{display:grid;gap:2px;font-size:.75rem;color:var(--muted);font-family:var(--mono)}
+.fms input.hi{border-color:var(--warn);background:var(--warn-soft)}
+.likert{display:flex;flex-wrap:wrap;gap:6px}
+.likert label{display:flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:6px;padding:4px 9px;cursor:pointer;font-family:var(--mono)}
+.likert input{accent-color:var(--accent)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button{font:inherit;font-weight:600;border:1px solid var(--accent);background:var(--accent);color:var(--paper);border-radius:7px;padding:8px 14px;cursor:pointer}
+button.ghost{background:transparent;color:var(--accent)}
+#out{font-family:var(--mono);font-size:.8rem;white-space:pre-wrap;word-break:break-all;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px;min-height:2em}
+kbd{font-family:var(--mono);font-size:.82em;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 5px;background:var(--bg)}
+ul.plain{margin:0;padding-left:18px;display:grid;gap:4px}
+@media (max-width:520px){.scores{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>RotationCheck Session Sheet</h1>
+    <p class="sub">Linear vs Spring snap rotation · one sheet per session · fill it in on this page while you run it</p>
+  </header>
+
+  <section>
+    <div class="meta">
+      <label class="f">Participant<input id="pid" type="text" placeholder="P03"></label>
+      <label class="f">Condition<select id="cond"><option>Linear</option><option>Spring</option></select></label>
+      <label class="f">Session<select id="sess"><option value="">Choose…</option><option value="1">1 of 2</option><option value="2">2 of 2</option></select></label>
+      <label class="f">Date<input id="date" type="date"></label>
+    </div>
+    <div class="note">Pick <b>Session</b> every time: it starts empty, and Copy results won't work until it is set. The second visit uses the other condition, at least 24 hours later.</div>
+  </section>
+
+  <section>
+    <h2><span class="step">1</span>Before the headset</h2>
+    <div class="checks" id="pre">
+      <label><input type="checkbox" id="c1">Headset and both controllers charged; cable unplugged so the friend isn't tethered</label>
+      <label><input type="checkbox" id="c2">Fixed chair that doesn't swivel, with a clear space around it</label>
+      <label><input type="checkbox" id="c3">Explained the study and that they can stop at any time; they agreed</label>
+      <label><input type="checkbox" id="c4">Asked how they feel right now; nobody already sick, tired or hungover</label>
+      <label><input type="checkbox" id="c5">Pre-session SSQ filled in below (step 2)</label>
+      <label><input type="checkbox" id="c6">Headset fitted; picture sharp; the app <b>RotationCheck</b> is open</label>
+      <label><input type="checkbox" id="c7">Setup page: participant number set, condition chosen with <kbd>X</kbd> (hints are now always off), then <kbd>A</kbd></label>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="step">2</span>SSQ before</h2>
+    <p class="sub">Read each symptom aloud. 0 = 없음 (none), 1 = 약간 (slight), 2 = 보통 (moderate), 3 = 심함 (severe). Repeat each answer back before the next one.</p>
+    <div class="tablewrap"><table id="ssqPre"></table></div>
+    <div class="scores" id="scPre"></div>
+  </section>
+
+  <section>
+    <h2><span class="step">3</span>Read aloud, then start</h2>
+    <div class="script">
+      <p>지금부터 VR 방 안에서 표적을 맞히는 과제를 약 10분 동안 하게 됩니다.<span class="en">You'll hit targets in a VR room for about 10 minutes.</span></p>
+      <p><b>머리는 움직이지 말고</b> 정면을 보세요. 회전은 <b>왼쪽 스틱</b>을 좌우로 밀어서만 합니다.<span class="en">Keep your head still; turn only with the left stick.</span></p>
+      <p>표적이 나오면 <b>오른쪽 컨트롤러</b>로 조준하고 <b>트리거</b>를 당기세요.<span class="en">Aim with the right controller and pull the trigger.</span></p>
+      <p>1분마다 멀미 정도를 묻습니다. <b>0(전혀 없음)부터 20(매우 심함)</b>까지 숫자로 말해 주세요.<span class="en">Every minute, say your sickness from 0 to 20 out loud.</span></p>
+      <p>불편하면 언제든지 말씀하세요. 바로 멈추겠습니다.<span class="en">Tell me any time you feel bad and we'll stop.</span></p>
+    </div>
+    <div class="note">Then the friend presses <kbd>A</kbd> on the Korean instructions page to start. Don't tell them whether it's Linear or Spring.</div>
+  </section>
+
+  <section>
+    <h2><span class="step">4</span>During the game · sickness every minute (FMS)</h2>
+    <p class="sub">When the question appears in the headset, they say a number; type it here. Leave blank if the session ended before that minute.</p>
+    <div class="fms" id="fms"></div>
+    <div class="warn" id="fmsWarn" hidden><b>15 or higher: stop now.</b> Hold the left Menu button for 1 second, help them take the headset off, and let them rest.</div>
+    <ul class="plain">
+      <li><b>Stop the session:</b> hold the <b>left Menu</b> button for 1 s (or press both thumbsticks in for 1 s).</li>
+      <li><b>Restart from setup:</b> press <kbd>B</kbd> + <kbd>Y</kbd> together.</li>
+      <li>Say nothing during play unless they ask.</li>
+    </ul>
+    <label class="f">How it ended<select id="ending"><option value="completed">Completed (끝났습니다)</option><option value="stopped_sick">Stopped: sickness</option><option value="stopped_other">Stopped: other reason</option></select></label>
+    <label class="f">Notes during the session<textarea id="notesDuring" placeholder="e.g. moved head a lot at minute 4"></textarea></label>
+  </section>
+
+  <section>
+    <h2><span class="step">5</span>SSQ after · right away</h2>
+    <p class="sub">Do this within a minute or two of taking the headset off, before they stand up and walk around.</p>
+    <div class="tablewrap"><table id="ssqPost"></table></div>
+    <div class="scores" id="scPost"></div>
+    <div class="scores" id="scDiff"></div>
+  </section>
+
+  <section>
+    <h2><span class="step">6</span>Short questions</h2>
+    <div>
+      <p style="margin:0 0 6px">회전이 예상한 대로 움직였나요? <span class="en">Did the turns move the way you expected? 1 = not at all, 7 = completely</span></p>
+      <div class="likert" id="q1"></div>
+    </div>
+    <div>
+      <p style="margin:0 0 6px">회전을 내가 조절하고 있다고 느꼈나요? <span class="en">Did you feel in control of the turns? 1 = not at all, 7 = completely</span></p>
+      <div class="likert" id="q2"></div>
+    </div>
+    <div>
+      <p style="margin:0 0 6px">회전 후 방향을 잃은 느낌이 얼마나 들었나요? <span class="en">After a turn, how disoriented did you feel? 1 = not at all, 7 = completely lost</span></p>
+      <div class="likert" id="q3"></div>
+    </div>
+    <div>
+      <p style="margin:0 0 6px">회전이 얼마나 갑작스럽게 느껴졌나요? <span class="en">How abrupt did the turns feel? 1 = very smooth, 7 = very abrupt</span></p>
+      <div class="likert" id="q4"></div>
+    </div>
+    <label class="f">Other comments<textarea id="qOther"></textarea></label>
+  </section>
+
+  <section>
+    <h2><span class="step">7</span>After</h2>
+    <ul class="plain">
+      <li>Let them sit for about 10 minutes; offer water. If they still feel sick, they shouldn't drive or cycle yet.</li>
+      <li>Book the second visit at least 24 hours later with the <b>other</b> condition.</li>
+      <li>Plug in the headset and tell Claude "Done, check the log". Paste the results below too, since the sickness numbers only exist on this sheet.</li>
+    </ul>
+    <div class="row"><button id="copy">Copy results</button><button class="ghost" id="clear">Clear sheet</button><span id="copied" class="sub" role="status"></span></div>
+    <div id="out"></div>
+  </section>
+</div>
+
+<script>
+const ITEMS=[
+ ["일반적인 불편감","General discomfort","NO"],
+ ["피로감","Fatigue","O"],
+ ["두통","Headache","O"],
+ ["눈의 피로","Eyestrain","O"],
+ ["초점 맞추기 어려움","Difficulty focusing","OD"],
+ ["침이 많이 나옴","Increased salivation","N"],
+ ["땀이 남","Sweating","N"],
+ ["메스꺼움","Nausea","ND"],
+ ["집중하기 어려움","Difficulty concentrating","NO"],
+ ["머리가 꽉 찬 느낌","Fullness of head","D"],
+ ["시야가 흐림","Blurred vision","OD"],
+ ["어지러움 (눈 뜬 상태)","Dizzy (eyes open)","D"],
+ ["어지러움 (눈 감은 상태)","Dizzy (eyes closed)","D"],
+ ["빙빙 도는 느낌 (현기증)","Vertigo","D"],
+ ["속이 거북함","Stomach awareness","N"],
+ ["트림","Burping","N"]];
+const KEY="rotationcheck-session-sheet";
+let st={}; try{st=JSON.parse(localStorage.getItem(KEY)||"{}")}catch(e){st={}}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+const $=id=>document.getElementById(id);
+
+function buildSSQ(tid,pref){
+  let h='<tr><th>증상 · Symptom</th>'+[0,1,2,3].map(v=>`<th class="c">${v}</th>`).join('')+'</tr>';
+  ITEMS.forEach((it,i)=>{h+=`<tr><td>${it[0]}<span class="en">${it[1]}</span></td>`+[0,1,2,3].map(v=>`<td class="c"><input type="radio" id="${pref}${i}_${v}" name="${pref}${i}" value="${v}" aria-label="${it[1]} ${v}"></td>`).join('')+'</tr>'});
+  $(tid).innerHTML=h;
+}
+function score(pref){
+  let n=0,o=0,d=0,done=0;
+  ITEMS.forEach((it,i)=>{if(st[pref+i]==null)return; done++; const v=+st[pref+i];
+    if(it[2].includes("N"))n+=v; if(it[2].includes("O"))o+=v; if(it[2].includes("D"))d+=v;});
+  return {done,N:n*9.54,O:o*7.58,D:d*13.92,TS:(n+o+d)*3.74};
+}
+const f1=x=>x.toFixed(1);
+function tiles(el,s,label){
+  el.innerHTML=[["Nausea",s.N],["Oculomotor",s.O],["Disorientation",s.D],["Total",s.TS]]
+   .map(([k,v])=>`<div class="score"><span>${label} ${k}</span><b>${f1(v)}</b></div>`).join('');
+}
+function render(){
+  const a=score("pre"),b=score("post");
+  tiles($("scPre"),a,"Pre"); tiles($("scPost"),b,"Post");
+  tiles($("scDiff"),{N:b.N-a.N,O:b.O-a.O,D:b.D-a.D,TS:b.TS-a.TS},"Change");
+  let hi=false;
+  for(let m=1;m<=10;m++){const el=$("fms"+m); const v=parseFloat(el.value); const h=!isNaN(v)&&v>=15; el.classList.toggle("hi",h); hi=hi||h;}
+  $("fmsWarn").hidden=!hi;
+  $("out").textContent=resultText(a,b);
+}
+function resultText(a,b){
+  const fms=[];for(let m=1;m<=10;m++)fms.push($("fms"+m).value.trim());
+  const pick=p=>ITEMS.map((_,i)=>st[p+i]??"").join(" ");
+  return [
+   `participant=${$("pid").value} condition=${$("cond").value} session=${$("sess").value||"NOT SET"} date=${$("date").value} ending=${$("ending").value}`,
+   `SSQ pre  items: ${pick("pre")} | N=${f1(a.N)} O=${f1(a.O)} D=${f1(a.D)} TS=${f1(a.TS)} (${a.done}/16)`,
+   `SSQ post items: ${pick("post")} | N=${f1(b.N)} O=${f1(b.O)} D=${f1(b.D)} TS=${f1(b.TS)} (${b.done}/16)`,
+   `FMS by minute: ${fms.map((v,i)=>`${i+1}:${v||"-"}`).join(" ")}`,
+   `expected=${st.q1??"-"} control=${st.q2??"-"} disoriented=${st.q3??"-"} abrupt=${st.q4??"-"}`,
+   `notes: ${$("notesDuring").value.replace(/\s+/g," ")} | ${$("qOther").value.replace(/\s+/g," ")}`
+  ].join("\n");
+}
+buildSSQ("ssqPre","pre"); buildSSQ("ssqPost","post");
+$("fms").innerHTML=Array.from({length:10},(_,i)=>`<label>${i+1} min<input type="number" id="fms${i+1}" min="0" max="20" inputmode="numeric"></label>`).join('');
+["q1","q2","q3","q4"].forEach(q=>{$(q).innerHTML=[1,2,3,4,5,6,7].map(v=>`<label><input type="radio" name="${q}" id="${q}_${v}" value="${v}">${v}</label>`).join('')});
+
+// restore
+const fields=["pid","cond","sess","date","ending","notesDuring","qOther",...Array.from({length:10},(_,i)=>"fms"+(i+1)),"c1","c2","c3","c4","c5","c6","c7"];
+fields.forEach(id=>{const el=$(id); if(st[id]==null)return; if(el.type==="checkbox")el.checked=st[id]; else el.value=st[id];});
+if(!$("date").value)$("date").value=new Date().toISOString().slice(0,10);
+document.querySelectorAll('input[type=radio]').forEach(r=>{if(st[r.name]==r.value)r.checked=true});
+
+document.addEventListener("input",e=>{
+  const t=e.target; if(!t.id&&!t.name)return;
+  if(t.type==="radio")st[t.name]=t.value; else if(t.type==="checkbox")st[t.id]=t.checked; else st[t.id]=t.value;
+  save(); render();
+});
+document.addEventListener("change",e=>{const t=e.target; if(t.type==="radio"){st[t.name]=t.value;save();render();}});
+$("copy").addEventListener("click",()=>{
+  if(!$("sess").value){$("copied").textContent="Set Session (1 or 2) at the top first.";$("sess").focus();return;}
+  const txt=$("out").textContent;
+  navigator.clipboard.writeText(txt).then(()=>{$("copied").textContent="Copied."},()=>{
+    const r=document.createRange();r.selectNodeContents($("out"));const s=getSelection();s.removeAllRanges();s.addRange(r);
+    $("copied").textContent="Selected. Press ⌘C to copy.";});
+});
+let armed=false;
+$("clear").addEventListener("click",()=>{
+  if(!armed){armed=true;$("clear").textContent="Click again to clear everything";setTimeout(()=>{armed=false;$("clear").textContent="Clear sheet"},4000);return;}
+  st={};save();location.reload();
+});
+// New participant or session: start a fresh sheet so no answers carry over.
+const KEEP=["pid","cond","sess","date"];
+const ownerOf=()=>`${$("pid").value.trim()}|${$("sess").value}`;
+let owner=st._owner??ownerOf();
+const hasAnswers=()=>Object.keys(st).some(k=>!KEEP.includes(k)&&k!=="_owner"&&st[k]!==""&&st[k]!=null&&st[k]!==false);
+["pid","sess"].forEach(id=>$(id).addEventListener("change",()=>{
+  const next=ownerOf(); if(next===owner)return;
+  const old=owner.split("|");
+  if(!hasAnswers()){   // nothing to lose
+    if(id==="pid"){$("sess").value=""; st.sess="";}   // new person: pick the session again
+    owner=ownerOf(); st._owner=owner; save(); render(); return;
+  }
+  if(!confirm(`Start a fresh sheet for ${next.replace("|"," session ")}?\nThe answers for ${old[0]} session ${old[1]} will be cleared. Copy them first if you have not.`)){
+    $("pid").value=old[0]; $("sess").value=old[1]; st.pid=old[0]; st.sess=old[1]; save(); render(); return;
+  }
+  const kept={}; KEEP.forEach(k=>{if(st[k]!=null)kept[k]=st[k]});
+  let own=next;
+  if(id==="pid"){delete kept.sess; own=`${$("pid").value.trim()}|`;}   // new person: pick the session again
+  st={...kept,_owner:own}; save(); location.reload();
+}));
+if(st._owner==null){st._owner=owner;save();}
+render();
+</script>
