@@ -1,0 +1,12 @@
+participant=P02 condition=Spring session=2 date=2026-12-03 ending=completed
+SSQ pre  items: 0 1 0 0 0 0 0 0 1 1 0 0 0 0 0 0 | N=9.5 O=15.2 D=13.9 TS=15.0 (16/16)
+SSQ post items: 2 2 2 0 2 0 0 1 2 1 0 1 1 0 0 0 | N=47.7 O=75.8 D=83.5 TS=78.5 (16/16)
+FMS by minute: 1:3 2:3 3:3 4:6 5:5 6:6 7:7 8:6 9:7 10:10
+expected=7 control=7
+star: Sometimes I would miss the spot and aim where the last target was or anywhere mid-air.
+notes:  |
+
+# Session corrected from 1 to 2 (the sheet's Session field was not changed).
+# Log: P02_Spring_20261203_184347_*. Ran the build at commit 5b6a996
+# (hints off, star question after 4 turns, 10:00 end). Session 1 ran an
+# earlier build (hints on, star always ahead, ended by target count).

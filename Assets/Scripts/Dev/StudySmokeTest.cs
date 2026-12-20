@@ -32,6 +32,14 @@ public class StudySmokeTest : MonoBehaviour
         Run();
     }
 
+    // Booth demo only (WA3 timing), recorded from the eye camera for the backup video.
+    // Frames go to Logs/WA4Video/demo_wa3.
+    public static void RunDemoVideo()
+    {
+        SessionState.SetBool("WA5_DEMO_VIDEO", true);
+        Run();
+    }
+
     public static void Run()
     {
         EditorSceneManager.OpenScene("Assets/Scenes/WA4Study.unity", OpenSceneMode.Single);   // runtime assembly: cannot see StudySceneSetup
@@ -45,6 +53,14 @@ public class StudySmokeTest : MonoBehaviour
         if (!SessionState.GetBool(Flag, false)) return;
         SessionState.SetBool(Flag, false);
         var t = new GameObject("Smoke Test").AddComponent<StudySmokeTest>();
+        if (SessionState.GetBool("WA5_DEMO_VIDEO", false))
+        {
+            SessionState.SetBool("WA5_DEMO_VIDEO", false);
+            t.pace = 0.8f;
+            t.demoOnly = true;
+            var v = StudyVideo.StartRecording("demo_wa3", 30);
+            v.captionText = () => "";   // no experimenter caption: this is what the visitor sees
+        }
         if (SessionState.GetBool("WA4_VIDEO", false))
         {
             SessionState.SetBool("WA4_VIDEO", false);
@@ -54,6 +70,7 @@ public class StudySmokeTest : MonoBehaviour
     }
 
     float pace;   // extra wait before each action (video only)
+    bool demoOnly;   // RunDemoVideo: skip the study, record the booth demo
     CuedTurnStudy s;
     IEnumerator Pause() { if (pace > 0f) yield return new WaitForSeconds(pace); }
     Keyboard kb;
@@ -76,6 +93,7 @@ public class StudySmokeTest : MonoBehaviour
         InputSystem.settings = settings;
         kb = Keyboard.current ?? InputSystem.AddDevice<Keyboard>();
 
+        s.boothDemo = false;   // the study path first; the demo is checked after it (RunDemo)
         s.participantId = 99;
         s.trialsPerCell = 1;
         s.pointEvery = 2;
@@ -92,6 +110,7 @@ public class StudySmokeTest : MonoBehaviour
         yield return new WaitForSeconds(1f);
         yield return Pause(); yield return Pause();
         Check(Str("state") == "Setup", "starts on setup page");
+        if (demoOnly) { yield return RunDemo(true); Finish(null); yield break; }
         yield return Press(Key.C);
         Check(s.condition == RotationProfile.Spring && Mathf.Approximately(s.rotator.durationSec, 0.662f), "C switches to Spring, T = 0.662");
         float t90L = (float)Get(s, "t90Linear"), t90S = (float)Get(s, "t90Spring");
@@ -138,6 +157,13 @@ public class StudySmokeTest : MonoBehaviour
                     if ((int)Get(s, "fmsValue") == 0) yield return Press(Key.UpArrow);   // stays at 1, far from the stop at 15
                     yield return Press(Key.Enter);
                     break;
+                case "Remember":
+                    Check(Mathf.Abs(Mathf.DeltaAngle(yaw0, s.rig.eulerAngles.y)) < 0.01f, "practice ends facing the start marker");
+                    yield return new WaitForSeconds(2.1f);
+                    yield return Pause();
+                    yield return Press(Key.Enter);
+                    Check(Str("phase") == "Cue" && Get(s, "home") == null, "trigger removes the marker and starts the main trials");
+                    break;
                 case "AbIntro":
                     yield return new WaitForSeconds(0.6f);
                     yield return Pause(); yield return Pause();
@@ -165,7 +191,116 @@ public class StudySmokeTest : MonoBehaviour
         Check(allNinety, $"every snap turns the rig exactly 90 deg ({snapYaw.Count} snaps)");
         for (int i = 0; i < 4; i++) yield return Pause();   // end page in the video
         CheckFiles();
+        yield return RunDemo();
         Finish(null);
+    }
+
+    // Booth demo: free turns with the profile toggle, one blind pair, vote count, back to setup. No logging.
+    IEnumerator RunDemo(bool fromSetup = false)
+    {
+        if (!fromSetup)
+        {
+            yield return Press(Key.Space);                   // Done -> Setup
+            Check(Str("state") == "Setup", "Space on the end page returns to setup");
+        }
+        yield return Press(Key.D);
+        Check(s.boothDemo, "D turns the booth demo on");
+        yield return Press(Key.R);
+        Check((int)Get(s, "demoVotes") == 0, "R resets the booth votes");
+        yield return Press(Key.Space);
+        Check(Str("state") == "DemoLang", "Space shows the language screen");
+        for (int i = 0; i < 4; i++) yield return Pause();
+        yield return Press(System.Environment.GetEnvironmentVariable("DEMO_LANG") == "en" ? Key.Digit2 : Key.Digit1);
+        Check(Str("state") == "DemoIntro", "a trigger picks the language and shows the demo page");
+        for (int i = 0; i < 7; i++) yield return Pause();   // video: time to read the intro
+        yield return Press(Key.Space);
+        Check(Str("state") == "Demo" && Str("demoPhase") == "Free", "Space starts the demo (free turning)");
+        float eps = 0.003f;
+        Check((RotationProfile)Get(s, "demoProfile") == RotationProfile.Spring && Mathf.Abs(s.rotator.durationSec - s.demoDurationSec) < eps,
+              $"demo starts on Spring, T = {s.rotator.durationSec:0.000}");
+        float y0 = s.rig.eulerAngles.y;
+        yield return Pause(); yield return Pause();
+        yield return Press(Key.LeftArrow);
+        while (s.rotator.IsRotating) yield return null;
+        yield return null; yield return null;   // the rotator re-arms only after a frame with the stick at centre
+        yield return Pause();
+        yield return Press(Key.RightArrow);
+        while (s.rotator.IsRotating) yield return null;
+        yield return Pause();
+        Check((int)Get(s, "demoTurns") == 2 && Mathf.Abs(Mathf.DeltaAngle(y0, s.rig.eulerAngles.y)) < 0.01f, $"free turns go both ways (turns {(int)Get(s, "demoTurns")}, net {Mathf.DeltaAngle(y0, s.rig.eulerAngles.y):0.0} deg)");
+        yield return Press(Key.C);
+        Check((RotationProfile)Get(s, "demoProfile") == RotationProfile.Linear && s.rotator.profile == RotationProfile.Linear
+              && Mathf.Abs(s.rotator.durationSec - s.demoDurationSec) < eps, "C switches the demo to Linear, same T");
+        Check(!s.logger.IsOpen, "demo writes no study logs");
+        if (pace > 0f)   // video: show two Linear turns too
+        {
+            foreach (var k in new[] { Key.LeftArrow, Key.RightArrow })
+            {
+                yield return Pause(); yield return Pause();
+                yield return Press(k);
+                while (s.rotator.IsRotating) yield return null;
+                yield return null; yield return null;
+            }
+            yield return Pause(); yield return Pause();
+        }
+
+        yield return Press(Key.Space);
+        Check(Str("demoPhase") == "QuizCountdown" && !s.rotator.inputEnabled, "A starts the 3-2-1 countdown, turning locked");
+        float goBy = Time.time + 6f;
+        while (Str("demoPhase") != "QuizTurn" && Time.time < goBy) yield return null;
+        Check(Str("demoPhase") == "QuizTurn" && Get(s, "target") != null, "GO: the first orb appears");
+        bool linearFirst = (bool)Get(s, "quizLinearFirst");
+        var profiles = new List<RotationProfile>();
+        int seenStep = -1, shots = 0;
+        float deadline = Time.time + 300f;
+        while (Str("demoPhase") != "QuizChoose" && Time.time < deadline)
+        {
+            var tgt = Get(s, "target") as GameObject;
+            if (Str("demoPhase") == "QuizTurn" && tgt != null && !s.rotator.IsRotating)
+            {
+                int step = (int)Get(s, "quizStep");
+                if (step != seenStep) { seenStep = step; profiles.Add(s.rotator.profile); }
+                Vector3 tp = (Vector3)Get(s, "targetPos");
+                float off = Vector3.SignedAngle(Vector3.ProjectOnPlane(s.rig.forward, Vector3.up),
+                                                Vector3.ProjectOnPlane(tp - s.centerEye.position, Vector3.up), Vector3.up);
+                if (Mathf.Abs(off) > 45f)   // turn towards the ball, the short way
+                {
+                    yield return Pause();
+                    yield return Press(off > 0f ? Key.RightArrow : Key.LeftArrow);
+                    while (s.rotator.IsRotating) yield return null;
+                    yield return null; yield return null;
+                }
+                else
+                {
+                    PlaceAim();
+                    if (pace > 0f) yield return SwingAim(tp);
+                    aim.rotation = Quaternion.LookRotation(tp - aim.position);
+                    yield return null;
+                    yield return Press(Key.Enter);
+                    shots++;
+                }
+            }
+            yield return null;
+        }
+        int hA = ((int[])Get(s, "hitRound"))[0], hB = ((int[])Get(s, "hitRound"))[1];
+        Check(shots >= hA + hB && hA + hB >= 12, $"mission: 12 fading orbs per curve, played through ({hA} + {hB}, {shots} shots)");
+        var want = linearFirst ? new[] { RotationProfile.Linear, RotationProfile.Spring } : new[] { RotationProfile.Spring, RotationProfile.Linear };
+        Check(profiles.SequenceEqual(want), $"mission plays A then B ({string.Join("/", profiles)})");
+        Check(Mathf.Abs(s.rotator.durationSec - s.demoDurationSec) < eps, $"mission uses the same T ({s.rotator.durationSec:0.000} s)");
+        yield return new WaitForSeconds(0.6f);
+        yield return Pause(); yield return Pause();
+        yield return Press(Key.Digit1);
+        Check(Str("demoPhase") == "Reveal" && (int)Get(s, "demoVotes") == 1 && (int)Get(s, "demoSpring") == (linearFirst ? 0 : 1),
+              "choosing A reveals the answer and counts the vote");
+        if (demoOnly) { for (int i = 0; i < 6; i++) yield return Pause(); yield break; }   // video ends on the reveal
+        yield return new WaitForSeconds(0.6f);
+        yield return Press(Key.Enter);
+        Check(Str("demoPhase") == "Free" && s.rotator.inputEnabled && s.rotator.allowedDirection == 0, "trigger returns to free turning");
+        yield return Press(Key.Backspace);
+        Check(Str("state") == "Setup" && !s.rotator.inputEnabled && s.rotator.profile == s.condition, "B leaves the demo");
+        yield return Press(Key.R);
+        yield return Press(Key.D);
+        Check(!s.boothDemo, "D turns the booth demo off again");
     }
 
     void PlaceAim()

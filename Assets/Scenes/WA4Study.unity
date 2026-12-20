@@ -2343,6 +2343,7 @@ MonoBehaviour:
   ringMaterial: {fileID: 2100000, guid: 1a4fc978ba6734e379371b8a0cbb33e5, type: 2}
   panelFont: {fileID: 11400000, guid: cef07fdaca68347edad9ae6a0e7f554e, type: 2}
   targetMesh: {fileID: 10207, guid: 0000000000000000e000000000000000, type: 0}
+  controllerPrefab: {fileID: 112276, guid: d9809c5e8418bb047bf2c8ba1d1a2cec, type: 3}
   participantId: 1
   sessionNumber: 1
   condition: 0

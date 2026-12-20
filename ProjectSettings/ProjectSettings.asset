@@ -899,11 +899,11 @@ PlayerSettings:
   activeInputHandler: 1
   windowsGamepadBackendHint: 0
   enableDirectStorage: 0
-  cloudProjectId: 
+  cloudProjectId: b2f16bc4-a544-4860-b00c-79e20c9d8178
   framebufferDepthMemorylessMode: 0
   qualitySettingsNames: []
   projectName: My project 2026-11-26_19-12-20
-  organizationId: 
+  organizationId: minjibagssi
   cloudEnabled: 0
   legacyClampBlendShapeWeights: 0
   hmiLoadingImage: {fileID: 0}

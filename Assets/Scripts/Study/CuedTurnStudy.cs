@@ -19,7 +19,9 @@
 //     identical across conditions (practice 6 + main 120 + A/B 12 by default).
 //   * Every pointEvery-th main trial: point to the START direction (the wall
 //     with the green marker at the start) on a top-down dial, without turning.
-//     Practice has one probe with feedback.
+//     Practice has one probe with feedback. Practice turns net 0 deg, so the participant
+//     faces the green start marker again; it stays until they confirm ("remember" step,
+//     at least 2 s) and is removed for the main trials.
 //   * FMS (0-20) every fmsIntervalSec, asked between trials and entered by the
 //     participant (left stick up/down, trigger). fmsStopAt or more ends the
 //     session at once ("fms_stop").
@@ -38,6 +40,12 @@
 //     Keyboard: Up/Down, S, C, Space, Backspace.
 //   Running: left stick = turn, right controller + trigger (Enter) = point.
 //     Stop: B + Y (Escape). Force quit: hold left Menu or both sticks (Q), 1 s.
+//   Booth demo (demo day): right stick click (D) on the setup page toggles it,
+//     left stick click (R) resets the booth votes. In the demo: left stick = turn,
+//     X (C) = switch Linear/Spring, A (Space) = blind mission (hit MissionBalls balls with curve A,
+//     then with curve B, pick the more comfortable one), B = back,
+//     Before the intro: language screen, left trigger (1) = 한국어, right trigger (2) = English.
+//   Both controllers are shown with Meta's controller model, which moves each button as it is pressed.
 
 using System.Collections.Generic;
 using TMPro;
@@ -46,8 +54,9 @@ using UnityEngine.InputSystem;
 
 public class CuedTurnStudy : MonoBehaviour
 {
-    enum State { Setup, Instructions, Running, Done }
-    enum Phase { Cue, Aim, Gap, Pointing, PointFeedback, Fms, AbIntro, AbTurn, AbGap, AbChoose }
+    enum State { Setup, Instructions, Running, Done, DemoLang, DemoIntro, Demo }
+    enum DemoPhase { Free, QuizCountdown, QuizTurn, QuizGap, QuizChoose, Reveal }
+    enum Phase { Cue, Aim, Gap, Pointing, PointFeedback, Fms, Remember, AbIntro, AbTurn, AbGap, AbChoose }
     enum AfterFms { Continue, StartAb, Finish }
 
     class Trial
@@ -73,6 +82,8 @@ public class CuedTurnStudy : MonoBehaviour
     public Material ringMaterial;
     public TMP_FontAsset panelFont;
     public Mesh targetMesh;
+    [Tooltip("Meta OVRControllerPrefab: shown on both hands, animates the buttons the visitor presses.")]
+    public GameObject controllerPrefab;
 
     [Header("Session (set on the setup page)")]
     public int participantId = 1;
@@ -118,8 +129,15 @@ public class CuedTurnStudy : MonoBehaviour
     public float maxSessionSec = 1200f;
     public float quitHoldSec = 1f;
 
+    [Header("Booth demo (demo day; nothing is logged)")]
+    [Tooltip("Toggled on the setup page (right stick click / D) and remembered on the device.")]
+    public bool boothDemo = false;
+    [Tooltip("Duration T of every demo turn, the same for both profiles (WA3 design: same angle, same time, same mean speed).")]
+    public float demoDurationSec = 0.5f;
+    public float demoQuizGapSec = 1f;
+
     static readonly Color HitColor = new Color32(29, 154, 91, 255);
-    const string Dim = "<color=#C9D6E6>", Key1 = "<color=#FFC94D><b>", End = "</b></color>";
+    const string Dim = "<color=#B4B6C6>", Key1 = "<color=#FFC94D><b>", End = "</b></color>";
 
     State state = State.Setup;
     Phase phase;
@@ -156,7 +174,7 @@ public class CuedTurnStudy : MonoBehaviour
     int abIdx, abStep, abDir;
 
     // UI and input
-    InstructionPanel panel;
+    InstructionPanel panel, hints;
     LineRenderer laser;
     Transform laserDot;
     Vector3 laserEnd;
@@ -179,7 +197,17 @@ public class CuedTurnStudy : MonoBehaviour
         t90Spring = T90(RotationProfile.Spring);
         SetProfile(condition);
         panel = InstructionPanel.Create(centerEye, ringMaterial, panelFont);
+        hints = InstructionPanel.Create(centerEye, ringMaterial, panelFont);
+        ShowControllers();
         CreateLaser();
+        boothDemo = PlayerPrefs.GetInt(DemoPrefKey, boothDemo ? 1 : 0) == 1;
+        demoSpring = PlayerPrefs.GetInt(DemoSpringKey, 0);
+        demoVotes = PlayerPrefs.GetInt(DemoVotesKey, 0);
+        boothBest = PlayerPrefs.GetInt(BestKey, 0);
+        popClip = MakeTone(700f, 1400f, 0.14f, 30f);
+        beepClip = MakeTone(660f, 660f, 0.12f, 22f);
+        goClip = MakeTone(990f, 1480f, 0.3f, 9f);
+        missClip = MakeTone(330f, 200f, 0.2f, 14f);
         ShowSetup();
     }
 
@@ -208,7 +236,48 @@ public class CuedTurnStudy : MonoBehaviour
                     SetProfile(condition);
                     ShowSetup();
                 }
-                if (Pressed(OVRInput.Button.One, Key.Space)) { state = State.Instructions; panel.ShowPage(ParticipantPage()); }
+                if (Pressed(OVRInput.Button.SecondaryThumbstick, Key.D))
+                {
+                    boothDemo = !boothDemo;
+                    PlayerPrefs.SetInt(DemoPrefKey, boothDemo ? 1 : 0);
+                    PlayerPrefs.Save();
+                    ShowSetup();
+                }
+                if (boothDemo && Pressed(OVRInput.Button.PrimaryThumbstick, Key.R))
+                {
+                    demoSpring = demoVotes = 0;
+                    boothBest = 0;
+                    PlayerPrefs.SetInt(DemoSpringKey, 0);
+                    PlayerPrefs.SetInt(DemoVotesKey, 0);
+                    PlayerPrefs.SetInt(BestKey, 0);
+                    PlayerPrefs.Save();
+                    ShowSetup();
+                }
+                if (Pressed(OVRInput.Button.One, Key.Space))
+                {
+                    if (boothDemo) { state = State.DemoLang; panel.ShowBare(LanguagePage()); }
+                    else { state = State.Instructions; panel.ShowPage(ParticipantPage()); }
+                }
+                break;
+
+            case State.DemoLang:
+                if (Pressed(OVRInput.Button.Two, Key.Backspace)) { ShowSetup(); break; }
+                string lang = ReadAbChoice();
+                if (lang == null) break;
+                english = lang == "B";
+                PlayerPrefs.SetInt(LangKey, english ? 1 : 0);
+                PlayerPrefs.Save();
+                state = State.DemoIntro;
+                panel.ShowPage(DemoPage(), DemoPageWidth);
+                break;
+
+            case State.DemoIntro:
+                if (Pressed(OVRInput.Button.Two, Key.Backspace)) ShowSetup();
+                else if (Pressed(OVRInput.Button.One, Key.Space) && !rotator.IsRotating) BeginDemo();
+                break;
+
+            case State.Demo:
+                UpdateDemo();
                 break;
 
             case State.Instructions:
@@ -261,7 +330,7 @@ public class CuedTurnStudy : MonoBehaviour
         trials.Clear();
         var rng = new System.Random(seed);   // same order for every participant and both conditions
         int n = 1;
-        foreach (var (a, d) in new[] { (90, 1), (180, -1), (270, 1) })
+        foreach (var (a, d) in new[] { (90, 1), (270, -1), (180, 1) })   // net 0: practice ends facing the start marker
             trials.Add(new Trial { practice = true, number = n++, angle = a, dir = d });
         var main = new List<Trial>();
         for (int r = 0; r < trialsPerCell; r++)
@@ -355,6 +424,16 @@ public class CuedTurnStudy : MonoBehaviour
                 if ((TriggerDown() || Pressed(OVRInput.Button.One, Key.Space)) && phaseT >= answerLockSec) AnswerFms();
                 break;
 
+            case Phase.Remember:
+                if ((TriggerDown() || Pressed(OVRInput.Button.One, Key.Space)) && phaseT >= RememberMinSec)
+                {
+                    Destroy(home); home = null;
+                    logger.Event("main_start", Inv($"rememberSec={phaseT:0.00};bodyYaw={BodyYaw:0}"));
+                    Prompt("");
+                    StartTrial();
+                }
+                break;
+
             case Phase.AbIntro:
                 if ((TriggerDown() || Pressed(OVRInput.Button.One, Key.Space)) && phaseT >= answerLockSec) StartAbTurn();
                 break;
@@ -366,9 +445,8 @@ public class CuedTurnStudy : MonoBehaviour
             case Phase.AbChoose:
                 if (phaseT < answerLockSec) break;
                 var kb = Keyboard.current;
-                bool a = OVRInput.GetDown(OVRInput.Button.PrimaryIndexTrigger, OVRInput.Controller.LTouch) || (kb != null && kb.digit1Key.wasPressedThisFrame);
-                bool b = OVRInput.GetDown(OVRInput.Button.PrimaryIndexTrigger, OVRInput.Controller.RTouch) || (kb != null && kb.digit2Key.wasPressedThisFrame);
-                if (a != b) AnswerAb(a ? "A" : "B");
+                string ch = ReadAbChoice();
+                if (ch != null) AnswerAb(ch);
                 break;
         }
     }
@@ -391,8 +469,10 @@ public class CuedTurnStudy : MonoBehaviour
 
     void StartTrial()
     {
+        // Before the first main trial: the participant faces the start marker again (practice nets 0 deg);
+        // it stays until they confirm, then it is removed for the rest of the session.
+        if (home != null && !trials[trialIdx].practice) { StartRemember(); return; }
         cur = trials[trialIdx++];
-        if (!cur.practice && home != null) { Destroy(home); home = null; logger.Event("main_start"); }
         targetYaw = Mathf.DeltaAngle(0f, BodyYaw + cur.dir * cur.angle + cur.offsetDeg);
         target = MakeBall("Target", targetMaterial, targetYaw, cur.pitchDeg, targetSizeDeg, out targetPos, out targetR);
         remaining = cur.Snaps;
@@ -408,10 +488,21 @@ public class CuedTurnStudy : MonoBehaviour
         ShowCue();
     }
 
+    const float RememberMinSec = 2f;   // look at the marker for at least this long
+
+    void StartRemember()
+    {
+        rotator.inputEnabled = false;
+        rotator.allowedDirection = 0;
+        SetPhase(Phase.Remember);
+        logger.Event("remember_shown", Inv($"bodyYaw={BodyYaw:0}"));
+        Prompt("<b>초록 공 = 처음 정면</b>\n이 방향을 기억하세요. 곧 사라집니다.\n<size=90%>기억했으면 <b>트리거</b></size>");
+    }
+
     void ShowCue()
     {
         string side = cur.dir > 0 ? "오른쪽" : "왼쪽";
-        string head = cur.practice ? $"<size=80%>{Dim}연습 {cur.number}/3</color></size>\n" : "";
+        string head = cur.practice ? $"<size=90%>{Dim}연습 {cur.number}/3</color></size>\n" : "";
         Prompt(head + $"<size=150%><b>{side}</b>으로 <b>{remaining}</b>번</size>");
     }
 
@@ -440,6 +531,7 @@ public class CuedTurnStudy : MonoBehaviour
 
     void OnRotationFinished(int dir, float elapsed, int frames)
     {
+        if (state == State.Demo) { DemoRotationFinished(); return; }
         if (state != State.Running) return;
         string block = phase == Phase.AbTurn ? "ab" : cur != null && cur.practice ? "practice" : "main";
         int trialNo = phase == Phase.AbTurn ? abIdx + 1 : cur.number;
@@ -454,7 +546,7 @@ public class CuedTurnStudy : MonoBehaviour
             rotator.allowedDirection = 0;
             lastTurnEndT = logger.T;
             SetPhase(Phase.Aim);
-            Prompt(cur.practice ? "<size=80%>오른쪽 컨트롤러로 표적을 가리키고 <b>트리거</b></size>" : "");
+            Prompt(cur.practice ? "<size=90%><b>주황 공</b>을 오른쪽 컨트롤러로 가리키고 <b>트리거</b></size>" : "");
         }
         else if (phase == Phase.AbTurn)
         {
@@ -482,7 +574,7 @@ public class CuedTurnStudy : MonoBehaviour
         BuildDial();
         SetPhase(Phase.Pointing);
         logger.Event("pointing_shown", $"probe={probeIdx};practice={(practiceProbe ? 1 : 0)}");
-        Prompt("<b>처음 시작할 때 정면</b>(초록 표시)은 지금 어느 쪽인가요?\n<size=80%>오른쪽 스틱으로 화살표를 돌리고 <b>트리거</b></size>");
+        Prompt("<b>처음 정면</b>(초록 공)은 지금 어느 쪽인가요?\n<size=90%>오른쪽 스틱으로 화살표를 돌리고 <b>트리거</b></size>");
         pointingPractice = practiceProbe;
     }
 
@@ -595,8 +687,8 @@ public class CuedTurnStudy : MonoBehaviour
         ShowFms();
     }
 
-    void ShowFms() => Prompt($"<b>지금 멀미가 어느 정도인가요?</b>\n<size=200%><b>{fmsValue}</b></size> {Dim}/ 20</color>\n" +
-                             "<size=75%>0 = 전혀 없음, 20 = 매우 심함\n왼쪽 스틱 위/아래로 바꾸고 <b>트리거</b></size>");
+    void ShowFms() => Prompt($"<b>지금 멀미는 어느 정도인가요?</b>\n<size=200%><b>{fmsValue}</b></size> {Dim}/ 20</color>\n" +
+                             "<size=90%>0 = 전혀 없음 · 20 = 매우 심함\n왼쪽 스틱 위/아래로 고르고 <b>트리거</b></size>");
 
     void AnswerFms()
     {
@@ -621,7 +713,7 @@ public class CuedTurnStudy : MonoBehaviour
         abStep = 0;
         logger.Event("ab_start", $"pairs={AbPairs}");
         SetPhase(Phase.AbIntro);
-        Prompt("<b>회전 비교</b>\n회전 <b>A</b>와 <b>B</b>를 한 번씩 해 보고\n더 편한 쪽을 고릅니다.\n<size=80%><b>트리거</b>로 시작</size>");
+        Prompt("<b>회전 비교</b>\n<b>A</b>와 <b>B</b>를 한 번씩 돌아 보고\n더 편한 쪽을 고르세요.\n<size=90%>시작: <b>트리거</b></size>");
     }
 
     void StartAbTurn()
@@ -634,7 +726,7 @@ public class CuedTurnStudy : MonoBehaviour
         rotator.inputEnabled = true;
         SetPhase(Phase.AbTurn);
         string side = abDir > 0 ? "오른쪽" : "왼쪽";
-        Prompt($"<size=80%>{Dim}비교 {abIdx + 1}/{AbPairs}</color></size>\n<size=150%><b>{(isA ? "A" : "B")}</b></size>\n{side}으로 1번");
+        Prompt($"<size=90%>{Dim}비교 {abIdx + 1}/{AbPairs}</color></size>\n<size=150%><b>{(isA ? "A" : "B")}</b></size>\n{side}으로 1번");
     }
 
     void AnswerAb(string choice)
@@ -649,6 +741,424 @@ public class CuedTurnStudy : MonoBehaviour
         if (abIdx < AbPairs) { SetPhase(Phase.AbGap); Prompt(""); return; }
         SetProfile(condition);
         StartFms("final", logger.T, AfterFms.Finish);
+    }
+
+    // ------------------------------------------------------------ booth demo
+    // Demo day (WA5): free turning with a visible Linear/Spring toggle, and a
+    // one-pair blind quiz whose answer is shown afterwards. Both profiles use
+    // the same duration T (demoDurationSec), as in the WA3 design and the pilot. Nothing goes to the
+    // study logs; only the booth vote count is kept on the device (PlayerPrefs).
+    // The votes are informal and are not study data.
+
+    const string LangKey = "boothLangEn";
+    const float DemoPageWidth = 2.4f;   // wide, so few lines wrap and the page stays short (before DemoScale)
+    const float DemoScale = 0.9f;       // booth demo panels at 90%: the (short) intro page fits in view on the Quest 3S
+    // Small blank line between sections of a page.
+    const string Gap = "<size=45%> </size>\n";
+    const float DemoPromptBottom = 0.17f;   // 6.5 deg: clear of the 5 deg balls
+    const string DemoPrefKey = "boothDemo", DemoSpringKey = "boothDemoSpring", DemoVotesKey = "boothDemoVotes";
+    // Written as dark-panel colours; InstructionPanel.Recolour maps them to the light palette:
+    // linear = amber, spring = violet, button names = accent blue, so no two meanings share a colour.
+    const string LinCol = "<color=#E8A13A>", SprCol = "<color=#9B98FF>";
+    static string Cap(string k) => InstructionPanel.Cap(k);
+    void Hint(string s) => hints.ShowHint(s);
+
+    // Language of the booth demo, chosen once on the language screen (the setup page and the
+    // study stay Korean).
+    bool english;
+    string L(string ko, string en) => english ? en : ko;
+    // Button as a controller-style icon (Ⓐ, Ⓡ, ◀◉▶ ...), the same in both languages. `ko` names it
+    // where a page spells the button out next to its icon.
+    // Triggers have no letter on the controller, so they are written out ("오른쪽 트리거") instead of an icon.
+    static bool IsTrigger(string en) => en.Contains("rigger");
+    string K(string ko, string en) => IsTrigger(en) ? $"<color=#FFC94D><b>{L(ko, en)}</b></color>" : InstructionPanel.Btn(en);
+    string KN(string ko, string en) => IsTrigger(en) ? K(ko, en) : $"{InstructionPanel.Btn(en)} <color=#FFC94D>{L(ko, en)}</color>";   // icon + name
+
+    // One pill: both languages side by side, the trigger for each under it.
+    static string LanguagePage() =>
+        "<size=170%><b>한국어</b><pos=58%>English</size>\n" +
+        "<size=95%><color=#FFC94D><b>왼쪽 트리거</b></color><pos=58%><color=#FFC94D><b>Right trigger</b></color></size>";
+
+    // Meta's controller model on each hand. OVRControllerHelper picks the model for the connected
+    // controllers and animates the stick, buttons and triggers as they are pressed.
+    void ShowControllers()
+    {
+        if (controllerPrefab == null || rig == null) return;
+        foreach (var t in rig.GetComponentsInChildren<Transform>(true))
+        {
+            bool left = t.name == "LeftControllerAnchor", right = t.name == "RightControllerAnchor";
+            if (!left && !right) continue;
+            var go = Instantiate(controllerPrefab, t, false);
+            var h = go.GetComponent<OVRControllerHelper>();
+            if (h == null) continue;
+            h.m_controller = left ? OVRInput.Controller.LTouch : OVRInput.Controller.RTouch;
+            h.m_showState = OVRInput.InputDeviceShowState.Always;
+        }
+    }
+
+    RotationProfile revealA, revealB, revealPicked;
+
+    // Blind mission, "beat the clock": a glowing orb appears 90, 180 or 270 deg away; the visitor
+    // turns to it (either way) and shoots it with the right trigger, MissionBalls orbs per curve, as
+    // fast as they can. The time of each round is shown, and the booth's best round is kept on the device.
+    // Fading orbs: MissionBalls orbs per round, one at a time. Each fades (shrinks) and vanishes after
+    // OrbLife seconds (shorter for each orb); hit it before then. Next orb comes right after a hit or a miss. Score = hits.
+    const int MissionBalls = 12;
+    // Speeds up: the first orb lasts OrbLifeStart s, the last OrbLifeEnd s (same schedule in A and B).
+    const float OrbLifeStart = 3.5f, OrbLifeEnd = 2.5f;
+    float OrbLife => Mathf.Lerp(OrbLifeStart, OrbLifeEnd, OrbIndex / (float)(MissionBalls - 1));
+    const string BestKey = "boothBestHits";
+    int missionHits, missionMiss, boothBest;
+    float missionStartT, orbT0;
+    readonly float[] missionSec = new float[2];
+    readonly int[] hitRound = new int[2];
+    readonly System.Text.StringBuilder orbMarks = new System.Text.StringBuilder();
+    int OrbIndex => missionHits + missionMiss;
+    Transform glow;          // pulsing halo around the current orb
+    AudioClip popClip, beepClip, goClip, missClip;
+
+    // Game layer (space orbs). Identical for both curves, so it cannot favour one:
+    //   * the same orb sequence (direction and offset of each orb, relative to where you face) in A and B;
+    //   * 3-2-1-GO countdown before each round (turning locked until GO);
+    //   * a rank per round from its time (S/A/B/C).
+    readonly int[] orbAway = new int[MissionBalls];
+    readonly float[] orbJitter = new float[MissionBalls];
+    int lastCount;
+    readonly string[] rankRound = new string[2];
+
+    static string Rank(int hits) => hits >= 12 ? "S" : hits >= 10 ? "A" : hits >= 7 ? "B" : "C";
+    static string RankCol(string r) => r == "S" ? "#FFD166" : r == "A" ? "#8FE3B0" : r == "B" ? "#8FC8FF" : "#B4B6C6";
+    string RankTag(int step) => $"<color={RankCol(rankRound[step])}><b>{rankRound[step]}</b></color>";
+    DemoPhase demoPhase;
+    float demoT;
+    int demoTurns, demoSpring, demoVotes, quizStep;
+    bool quizLinearFirst;
+    RotationProfile demoProfile = RotationProfile.Spring;
+
+    void BeginDemo()
+    {
+        note = "";
+        roomCentre = room != null ? room.position : new Vector3(centerEye.position.x, rig.position.y, centerEye.position.z);
+        floorY = room != null ? room.position.y : rig.position.y;
+        AlignParticipant();
+        DestroyTaskObjects();
+        // No green start marker in the demo: it belongs to the study's "point to the start" task.
+        demoTurns = 0;
+        // Demo balls sit at eye height (pitch 0, 5 deg radius): the prompt and the button bar sit
+        // 6.5 deg from the view centre instead of 12, so the visitor need not look up or down.
+        panel.promptBottom = hints.promptBottom = DemoPromptBottom;
+        state = State.Demo;
+        StartDemoFree();
+    }
+
+    void StartDemoFree()
+    {
+        if (target != null) { Destroy(target); target = null; glow = null; hover = false; }
+        demoPhase = DemoPhase.Free;
+        demoT = 0f;
+        SetDemoProfile(demoProfile);
+        rotator.allowedDirection = 0;
+        rotator.inputEnabled = true;
+        ShowDemoFree();
+    }
+
+    // WA3 timing: both profiles run for the same T (Spring reaches 99% of the angle within T).
+    void SetDemoProfile(RotationProfile p)
+    {
+        SetProfile(p);
+        rotator.durationSec = demoDurationSec;
+    }
+
+    string ProfileName(RotationProfile p) =>
+        p == RotationProfile.Linear ? $"{LinCol}<b>{L("선형", "Linear")}</b></color>" : $"{SprCol}<b>{L("스프링", "Spring")}</b></color>";
+
+    string ProfileHow(RotationProfile p) => p == RotationProfile.Linear
+        ? L("처음부터 끝까지 고르게 빨라졌다가 느려짐", "Speeds up and slows down evenly, start to finish")
+        : L("출발할 때 확 돌고, 끝에서 천천히 멈춤", "Kicks off fast, then eases to a gentle stop");
+
+    string ProfileShort(RotationProfile p) => p == RotationProfile.Linear
+        ? L("고르게 빨라졌다 느려짐", "Even speed-up and slow-down")
+        : L("확 출발해서 천천히 멈춤", "Fast start, gentle stop");
+
+    // The buttons go in the bar below the view, so the top prompt stays at three short lines.
+    void ShowDemoFree()
+    {
+        // No turn counter: the text stays the same while turning, so the panel does not pop on every turn.
+        Prompt($"<size=90%>{Dim}{L("지금 방식", "Now")}</color></size>  <size=150%>{ProfileName(demoProfile)}</size>\n" +
+               $"<size=90%>{ProfileShort(demoProfile)} ({L($"{demoDurationSec:0.0}초에 90°", $"90° in {demoDurationSec:0.0} s")})</size>");
+        Hint($"<size=85%>{K("왼쪽 스틱", "Left stick")} {L("돌기", "turn")}   {K("X", "X")} {L("방식 바꾸기", "switch curve")}   " +
+             $"{K("A", "A")} {L("미션", "mission")}   {K("B", "B")} {L("나가기", "exit")}</size>");
+    }
+
+    void UpdateDemo()
+    {
+        demoT += Time.deltaTime;
+        if (Pressed(OVRInput.Button.Two, Key.Backspace)) { EndDemo(); return; }
+        switch (demoPhase)
+        {
+            case DemoPhase.Free:
+                if (rotator.IsRotating) break;
+                if (Pressed(OVRInput.Button.Three, Key.C))
+                {
+                    demoProfile = demoProfile == RotationProfile.Linear ? RotationProfile.Spring : RotationProfile.Linear;
+                    SetDemoProfile(demoProfile);
+                    ShowDemoFree();
+                }
+                else if (Pressed(OVRInput.Button.One, Key.Space)) StartQuiz();
+                break;
+
+            case DemoPhase.QuizCountdown:
+                int left = 3 - Mathf.FloorToInt(demoT);
+                if (left != lastCount)
+                {
+                    lastCount = left;
+                    if (left > 0) { PlayAtEye(beepClip); ShowCountdown(left); }
+                    else { PlayAtEye(goClip); BeginRound(); }
+                }
+                break;
+
+            case DemoPhase.QuizTurn:
+                if (target == null) break;
+                float life = (Time.time - orbT0) / OrbLife;
+                if (life >= 1f) { MissionOrbDone(false); break; }   // faded away: a miss
+                hover = IsPointedAt(targetPos, targetR);
+                // shrinks to 45% as it fades; the hit test keeps the full size so a shrinking orb is still fair
+                target.transform.localScale = Vector3.one * targetR * 2f * Mathf.Lerp(1f, 0.45f, life * life) * (hover ? 1.15f : 1f);
+                if (glow != null) glow.localScale = Vector3.one * (1.4f + 0.15f * Mathf.Sin(Time.time * 6f));
+                if (TriggerDown() && hover) MissionOrbDone(true);
+                break;
+
+            case DemoPhase.QuizGap:   // the round's rank, then round B or the choice
+                if (demoT < 2.6f) break;
+                if (quizStep == 1) StartQuizTurn();
+                else { demoPhase = DemoPhase.QuizChoose; demoT = 0f; ShowQuizChoose(); }
+                break;
+
+            case DemoPhase.QuizChoose:
+                if (demoT < answerLockSec) break;
+                string ch = ReadAbChoice();
+                if (ch != null) AnswerQuiz(ch);
+                break;
+
+            case DemoPhase.Reveal:
+                if (demoT >= answerLockSec && (TriggerDown() || Pressed(OVRInput.Button.One, Key.Space))) StartDemoFree();
+                break;
+        }
+    }
+
+    void StartQuiz()
+    {
+        quizLinearFirst = Random.value < 0.5f;
+        quizStep = 0;
+        // One orb sequence for the whole mission: both curves get exactly the same turns.
+        int[] away = { 90, 180, -90 };
+        for (int k = 0; k < MissionBalls; k++)
+        {
+            orbAway[k] = away[Random.Range(0, away.Length)];
+            orbJitter[k] = Random.Range(-8f, 8f);
+        }
+        StartQuizTurn();
+    }
+
+    // One round with curve A (quizStep 0) or B (1): countdown first, turning locked until GO.
+    void StartQuizTurn()
+    {
+        bool isA = quizStep == 0;
+        SetDemoProfile(isA == quizLinearFirst ? RotationProfile.Linear : RotationProfile.Spring);
+        rotator.allowedDirection = 0;
+        rotator.inputEnabled = false;
+        demoPhase = DemoPhase.QuizCountdown;
+        demoT = 0f;
+        lastCount = -1;
+    }
+
+    void ShowCountdown(int n)
+    {
+        string ab = quizStep == 0 ? "A" : "B";
+        Prompt($"<size=85%>{Dim}{L($"미션 {ab} · 에너지 오브 {MissionBalls}개", $"Mission {ab} · {MissionBalls} energy orbs")}</color></size>\n" +
+               $"<size=230%><b>{n}</b></size>");
+        Hint($"<size=85%>{Dim}{L("준비!", "Get ready!")}</color></size>");
+    }
+
+    void BeginRound()
+    {
+        rotator.inputEnabled = true;
+        demoPhase = DemoPhase.QuizTurn;
+        demoT = 0f;
+        missionHits = missionMiss = 0;
+        orbMarks.Clear();
+        missionStartT = Time.time;
+        SpawnMissionBall();
+        ShowQuizTurn();
+    }
+
+    void PlayAtEye(AudioClip c) { if (c != null && centerEye != null) AudioSource.PlayClipAtPoint(c, centerEye.position, 0.8f); }
+
+    void SpawnMissionBall()
+    {
+        float yaw = Mathf.DeltaAngle(0f, BodyYaw + orbAway[OrbIndex] + orbJitter[OrbIndex]);
+        orbT0 = Time.time;
+        target = MakeBall("Target", targetMaterial, yaw, 0f, targetSizeDeg, out targetPos, out targetR);
+        hover = false;
+        // Glowing orb: the orange lights itself (emission), and a soft see-through halo pulses around it.
+        var orb = target.GetComponent<MeshRenderer>().material;
+        orb.EnableKeyword("_EMISSION");
+        orb.SetColor("_EmissionColor", new Color(1f, 0.38f, 0.05f) * 0.55f);   // glows but stays orange
+        var g = new GameObject("Glow");
+        g.transform.SetParent(target.transform, false);
+        if (targetMesh != null) g.AddComponent<MeshFilter>().sharedMesh = targetMesh;
+        var gr = g.AddComponent<MeshRenderer>();
+        gr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        if (ringMaterial != null) gr.material = new Material(ringMaterial) { color = new Color(1f, 0.62f, 0.2f, 0.3f) };
+        glow = g.transform;
+    }
+
+    // Short sine sweep f0 -> f1 with exponential decay, made in code so no audio asset is needed.
+    static AudioClip MakeTone(float f0, float f1, float dur, float decay)
+    {
+        const int rate = 44100;
+        int n = (int)(rate * dur);
+        var d = new float[n];
+        float phase = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float t = i / (float)rate;
+            phase += Mathf.Lerp(f0, f1, t / dur) / rate;
+            d[i] = Mathf.Sin(2f * Mathf.PI * phase) * Mathf.Exp(-t * decay) * 0.7f;
+        }
+        var clip = AudioClip.Create("Tone", n, 1, rate, false);
+        clip.SetData(d, 0);
+        return clip;
+    }
+
+    void MissionOrbDone(bool hit)
+    {
+        if (hit) { if (popClip != null) AudioSource.PlayClipAtPoint(popClip, targetPos, 1f); missionHits++; }   // pop from the orb's direction
+        else { PlayAtEye(missClip); missionMiss++; }
+        orbMarks.Append(hit ? "<color=#FFC94D>●</color>" : "<color=#FF8A7A>×</color>");
+        Destroy(target); target = null; glow = null; hover = false;
+        if (OrbIndex < MissionBalls) { SpawnMissionBall(); ShowQuizTurn(); return; }
+        missionSec[quizStep] = Time.time - missionStartT;
+        hitRound[quizStep] = missionHits;
+        rankRound[quizStep] = Rank(missionHits);
+        if (missionHits > boothBest)
+        {
+            boothBest = missionHits;
+            PlayerPrefs.SetInt(BestKey, boothBest);
+            PlayerPrefs.Save();
+        }
+        rotator.inputEnabled = false;
+        PlayAtEye(goClip);
+        quizStep++;
+        demoT = 0f;
+        demoPhase = DemoPhase.QuizGap;
+        ShowQuizGap();
+    }
+
+    void ShowQuizTurn()
+    {
+        string ab = quizStep == 0 ? "A" : "B";
+        string dots = $"{orbMarks}{Dim}{new string('○', MissionBalls - OrbIndex)}</color>";
+        Prompt($"<size=85%>{Dim}{L("미션", "Mission")}</color> <b>{ab}</b></size>\n" +
+               $"<size=130%><b>{L("사라지기 전에 맞춰보자!", "Hit it before it fades!")}</b></size>\n" +
+               $"<size=80%><cspace=0.15em>{dots}</cspace></size>  <b>{missionHits}</b>{Dim}/{MissionBalls}</color>");
+        Hint($"<size=85%>{K("왼쪽 스틱", "Left stick")} {L("돌기", "turn")}   {K("오른쪽 트리거", "Right trigger")} {L("맞추기", "shoot")}   " +
+             $"{K("B", "B")} {L("나가기", "exit")}</size>");
+    }
+
+    void ShowQuizGap()
+    {
+        int st = quizStep - 1;
+        string ab = st == 0 ? "A" : "B";
+        string next = st == 0
+            ? L("이번엔 다른 방식으로 미션 <b>B</b>! 더 높은 랭크 노려보자!", "Now mission <b>B</b> with the other curve. Go for a higher rank!")
+            : L("둘 다 끝! 이제 비교해보자", "Both done! Time to compare");
+        Prompt($"{L($"미션 {ab}", $"Mission {ab}")}  <size=200%>{RankTag(st)}</size> {L("랭크!", "rank!")}\n" +
+               $"<size=90%>{L($"{MissionBalls}개 중 <b>{hitRound[st]}개</b> 맞춤", $"<b>{hitRound[st]}</b> of {MissionBalls} hit")}</size>\n" +
+               $"<size=85%>{Dim}{next}</color></size>");
+        Hint("");
+    }
+
+    void ShowQuizChoose()
+    {
+        Prompt($"<size=130%><b>{L("어느 회전이 내 눈에 더 편했을까?", "Which one felt more comfortable?")}</b></size>");
+        Hint($"{KN("왼쪽 트리거", "Left trigger")}  <size=130%><b>A</b></size>        {KN("오른쪽 트리거", "Right trigger")}  <size=130%><b>B</b></size>");
+    }
+
+    void DemoRotationFinished()
+    {
+        demoTurns++;   // counted for the log only, not shown
+    }
+
+    void AnswerQuiz(string choice)
+    {
+        var a = quizLinearFirst ? RotationProfile.Linear : RotationProfile.Spring;
+        var b = quizLinearFirst ? RotationProfile.Spring : RotationProfile.Linear;
+        var picked = choice == "A" ? a : b;
+        demoVotes++;
+        if (picked == RotationProfile.Spring) demoSpring++;
+        PlayerPrefs.SetInt(DemoVotesKey, demoVotes);
+        PlayerPrefs.SetInt(DemoSpringKey, demoSpring);
+        PlayerPrefs.Save();
+        demoPhase = DemoPhase.Reveal;
+        demoT = 0f;
+        revealA = a; revealB = b; revealPicked = picked;
+        ShowReveal();
+    }
+
+    void ShowReveal()
+    {
+        string spring = ProfileName(RotationProfile.Spring);
+        Prompt(L($"내가 고른 건 <size=130%>{ProfileName(revealPicked)}</size>\n", $"You picked <size=130%>{ProfileName(revealPicked)}</size>\n") +
+               $"<size=90%>{L("미션 A", "Mission A")} = {ProfileName(revealA)}  {RankTag(0)} · {hitRound[0]}/{MissionBalls}\n" +
+               $"{L("미션 B", "Mission B")} = {ProfileName(revealB)}  {RankTag(1)} · {hitRound[1]}/{MissionBalls}</size>\n" +
+               $"<size=90%>{Dim}{L($"파일럿(3명): </color>{spring}{Dim}이 100회전당 멀미 13% 낮음", $"Pilot (3 people): </color>{spring}{Dim} had 13% less sickness per 100 turns")}</color></size>");
+        Hint($"<size=85%>{K("오른쪽 트리거", "Right trigger")} {L("계속", "continue")}   " +
+             $"{Dim}{L($"부스 최고 기록 {boothBest}/{MissionBalls} · {demoVotes}명 중 {demoSpring}명이 스프링", $"Booth best {boothBest}/{MissionBalls} · {demoSpring} of {demoVotes} picked Spring")}</color></size>");
+    }
+
+    void EndDemo()
+    {
+        rotator.inputEnabled = false;
+        rotator.allowedDirection = 0;
+        DestroyTaskObjects();
+        SetProfile(condition);
+        Prompt("");
+        Hint("");
+        panel.promptBottom = hints.promptBottom = 0.32f;
+        ShowSetup();
+    }
+
+    static string ReadAbChoice()
+    {
+        var kb = Keyboard.current;
+        bool a = OVRInput.GetDown(OVRInput.Button.PrimaryIndexTrigger, OVRInput.Controller.LTouch) || (kb != null && kb.digit1Key.wasPressedThisFrame);
+        bool b = OVRInput.GetDown(OVRInput.Button.PrimaryIndexTrigger, OVRInput.Controller.RTouch) || (kb != null && kb.digit2Key.wasPressedThisFrame);
+        return a != b ? (a ? "A" : "B") : null;
+    }
+
+    // Seen by the visitor.
+    // Laid out like the poster. The study result is NOT shown here, only after the visitor's blind
+    // vote (Reveal), so it cannot sway the vote.
+    // Sections: who/what, the question, the two curves, the buttons, safety, then one big call to action.
+    string DemoPage()
+    {
+        string curves = $"{ProfileName(RotationProfile.Linear)}<pos=18%>{ProfileHow(RotationProfile.Linear)}\n" +
+                        $"{ProfileName(RotationProfile.Spring)}<pos=18%>{ProfileHow(RotationProfile.Spring)}\n";
+        // All buttons on one line (icons as on the controller), so the page stays short.
+        string buttons = $"<size=90%>{K("", "Left stick")} {L("돌기", "turn")}    {K("", "X")} {L("회전방식 바꾸기", "switch curve")}    " +
+                         $"{K("", "A")} {L("미션", "mission")}    {K("", "B")} {L("나가기", "exit")}</size>\n";
+        return english
+            ? $"<size=130%><b>Both turn 90° in {demoDurationSec:0.0} s. Which makes you less dizzy?</b></size>\n" +
+              $"<size=85%>{Dim}Same angle, same time. Only <b>when it accelerates hardest</b> differs.</color></size>\n" + Gap +
+              curves + Gap + buttons +
+              $"<size=85%>{Dim}Mission: hit 12 fading energy orbs with each hidden curve, get ranked, then pick the comfier one.</color></size>\n" + Gap +
+              $"<align=center><size=115%>Press {K("", "A")} to start</size></align>"
+            : $"<size=130%><b>똑같이 {demoDurationSec:0.0}초 도는데, 어느 쪽이 덜 어지러울까?</b></size>\n" +
+              $"<size=85%>{Dim}각도도 시간도 같고, 다른 건 <b>언제 세게 가속하느냐</b> 하나뿐임</color></size>\n" + Gap +
+              curves + Gap + buttons +
+              $"<size=85%>{Dim}미션: 숨겨진 두 방식으로, 사라지는 에너지 오브 12개 맞추기 → 랭크 확인 → 더 편한 쪽 고르기</color></size>\n" + Gap +
+              $"<align=center><size=115%>{K("", "A")} 버튼을 눌러 시작</size></align>";
     }
 
     // -------------------------------------------------------------- profiles
@@ -749,7 +1259,7 @@ public class CuedTurnStudy : MonoBehaviour
     void UpdateLaser()
     {
         if (laser == null) return;
-        bool show = state != State.Running || phase == Phase.Aim || phase == Phase.Cue;
+        bool show = state == State.Demo ? demoPhase == DemoPhase.QuizTurn : state != State.Running || phase == Phase.Aim || phase == Phase.Cue;
         laser.enabled = show;
         laserDot.gameObject.SetActive(show);
         if (!show) return;
@@ -834,16 +1344,20 @@ public class CuedTurnStudy : MonoBehaviour
     void ShowSetup()
     {
         state = State.Setup;
+        InstructionPanel.Scale = boothDemo ? DemoScale : 1f;   // the study keeps its tested size
         rotator.inputEnabled = false;
         rotator.allowedDirection = 0;
         string n = note.Length > 0 ? $"<color=#FF9C8F>{note}</color>\n" : "";
-        panel.ShowPage(n + "<size=140%><b>WA4 setup</b></size>\n" +
-            $"Participant<pos=34%><b>P{participantId:00}</b><pos=58%>{Dim}left stick up/down</color>\n" +
-            $"Session<pos=34%><b>{sessionNumber}</b><pos=58%>{Dim}Y to change</color>\n" +
-            $"Condition<pos=34%><b>{condition}</b><pos=58%>{Dim}X to change</color>\n" +
-            $"{Dim}t90 Linear {t90Linear:0.000} s, Spring {t90Spring:0.000} s; {trialsPerCell * 6} trials, A/B {abT90Sec.Length} speeds x {abPairsPerSpeed}</color>\n" +
-            $"{Key1}A{End}  Next, then hand over the headset\n" +
-            $"<size=80%>{Dim}Stop: B + Y.  Quit: hold left Menu or both sticks, 1 s</color></size>");
+        string cond = condition == RotationProfile.Linear ? "선형" : "스프링";
+        panel.ShowPage(n + "<size=140%><b>실험자 설정</b></size>\n" +
+            $"참가자<pos=30%><b>P{participantId:00}</b><pos=55%>{Cap("왼쪽 스틱")} 위/아래\n" +
+            $"회기<pos=30%><b>{sessionNumber}</b><pos=55%>{Cap("Y")} 바꾸기\n" +
+            $"조건<pos=30%><b>{cond}</b><pos=55%>{Cap("X")} 바꾸기\n" +
+            $"<size=85%>{Dim}t90 선형 {t90Linear:0.000}초, 스프링 {t90Spring:0.000}초 · 시행 {trialsPerCell * 6}번 · A/B {abT90Sec.Length}개 속도 × {abPairsPerSpeed}</color></size>\n" +
+            $"모드<pos=30%><b>{(boothDemo ? "부스 데모" : "실험")}</b><pos=55%>{Cap("오른쪽 스틱 누르기")} 바꾸기\n" +
+            (boothDemo ? $"{Dim}부스 투표: 스프링 {demoSpring} / {demoVotes}</color><pos=55%>{Cap("왼쪽 스틱 누르기")} 초기화\n" : "") +
+            $"{Cap("A")}  다음 (그다음 헤드셋 건네기)\n" +
+            $"<size=85%>{Dim}중단: B + Y · 종료: 왼쪽 메뉴 버튼이나 두 스틱을 1초 누르기</color></size>");
     }
 
     // Seen by the participant: never names the condition.
@@ -852,14 +1366,14 @@ public class CuedTurnStudy : MonoBehaviour
         int n = 1;
         string Row(string t) => $"{Key1}{n++}{End}<pos=7%><indent=7%>{t}</indent>\n";
         return "<size=140%><b>진행 방법</b></size>\n" +
-               Row("의자에 등을 대고 <b>머리를 움직이지 말고</b> 정면을 보세요.") +
-               Row("시작하면 정면에 <b>초록 표시</b>가 보입니다. 그 방향을 기억하세요.") +
-               Row("화면에 나온 방향과 횟수대로 <b>왼쪽 스틱</b>을 밀어 회전하세요.") +
-               Row("회전이 끝나면 <b>오른쪽 컨트롤러</b>로 표적을 가리키고 <b>트리거</b>를 당기세요.") +
-               Row("가끔 <b>처음 정면</b>이 어느 쪽인지 화살표로 답합니다.") +
-               Row("1분마다 멀미를 <b>0~20</b>으로 입력합니다.") +
-               "<color=#FF9C8F>불편하면 언제든지 중단할 수 있습니다.</color>\n" +
-               $"{Key1}A{End}  시작 (연습 3번부터)";
+               Row("의자에 등을 대고 앉아 <b>머리는 정면</b>을 보세요.") +
+               Row("처음 정면에 있는 <b>초록 공</b>의 방향을 기억하세요.") +
+               Row("\"오른쪽으로 2번\"이 나오면 <b>왼쪽 스틱</b>을 그쪽으로 2번 미세요.") +
+               Row("<b>주황 공</b>이 보이면 <b>오른쪽 컨트롤러</b>로 가리키고 <b>트리거</b>.") +
+               Row("가끔 <b>처음 정면</b>이 어디인지 화살표로 답합니다.") +
+               Row("1분마다 멀미 정도를 <b>0~20</b>으로 고릅니다.") +
+               "<color=#FF9C8F>불편하면 언제든 말씀하세요. 바로 멈춥니다.</color>\n" +
+               $"{Cap("A")}  시작 (연습 3번부터)";
     }
 
     // ------------------------------------------------------------------ misc

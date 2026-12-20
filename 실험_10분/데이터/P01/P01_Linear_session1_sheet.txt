@@ -1,0 +1,11 @@
+participant=P01 condition=Linear session=1 date=2026-12-02 ending=completed
+SSQ pre  items: 0 2 0 1 0 0 0 0 0 1 1 1 0 0 0 0 | N=0.0 O=30.3 D=41.8 TS=26.2 (16/16)
+SSQ post items: 2 2 0 2 0 1 1 1 0 0 0 2 1 1 2 0 | N=66.8 O=45.5 D=69.6 TS=67.3 (16/16)
+FMS by minute: 1:2 2:5 3:5 4:6 5:13 6:13 7:14 8:15 9:18 10:16
+expected=7 control=7
+star: At the star because I was told to
+notes: feeling slight dizziness at the minute of 4-5, slight head movement |
+
+# Notes confirmed by the experimenter (2026-12-03). The expected/control/star
+# lines match P02's answers exactly and were not re-entered for this run, so
+# treat them as unknown. Log: P01_Linear_20261202_190416_*.

@@ -1,0 +1,10 @@
+participant=P01 condition=Spring session=2 date=2026-12-03 ending=completed
+SSQ pre  items: 0 1 0 0 0 0 0 0 0 1 1 0 0 0 0 0 | N=0.0 O=15.2 D=27.8 TS=15.0 (16/16)
+SSQ post items: 2 1 0 2 0 1 0 2 0 1 0 2 1 0 2 0 | N=66.8 O=37.9 D=83.5 TS=67.3 (16/16)
+FMS by minute: 1:2 2:2 3:5 4:6 5:10 6:13 7:12 8:14 9:15 10:15
+expected=5 control=6
+star: where i thought it was from the beginning eveyr time the star showed on the screen
+notes: feeling slight dizziness at the minute of 4-5, slight head movement |
+
+# Session corrected from 1 to 2 (the sheet's Session field was not changed;
+# confirmed by the experimenter). Log: P01_Spring_20261203_175607_*.

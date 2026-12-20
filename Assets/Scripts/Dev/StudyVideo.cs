@@ -118,6 +118,13 @@ public class StudyVideo : MonoBehaviour
 
     // ------------------------------------------------------- side-by-side
 
+    // WA3 timing: both profiles run for the same T (linearDurationSec, 0.5 s). Frames go to compare_wa3_*.
+    public static void RunCompareWA3()
+    {
+        SessionState.SetBool("WA3_TIMING", true);
+        RunCompare();
+    }
+
     public static void RunCompare()
     {
         EditorSceneManager.OpenScene("Assets/Scenes/WA4Study.unity", OpenSceneMode.Single);
@@ -132,12 +139,16 @@ public class StudyVideo : MonoBehaviour
         SessionState.SetBool(CompareFlag, false);
         var study = FindAnyObjectByType<CuedTurnStudy>();
         study.enabled = false;   // no session, no panel: just the room and the turns
-        new GameObject("Compare Driver").AddComponent<CompareDriver>().study = study;
+        var drv = new GameObject("Compare Driver").AddComponent<CompareDriver>();
+        drv.study = study;
+        drv.wa3 = SessionState.GetBool("WA3_TIMING", false);
+        SessionState.SetBool("WA3_TIMING", false);
     }
 
     class CompareDriver : MonoBehaviour
     {
         public CuedTurnStudy study;
+        public bool wa3;
         IEnumerator Start()
         {
             var rot = study.rotator;
@@ -154,8 +165,9 @@ public class StudyVideo : MonoBehaviour
                 rot.profile = p;
                 rot.snapAngleDeg = study.snapAngleDeg;
                 rot.springK = study.springK;
-                rot.durationSec = p == RotationProfile.Spring ? study.springDurationSec : study.linearDurationSec;
-                var v = StartRecording("compare_" + p.ToString().ToLower(), 60);
+                rot.durationSec = wa3 ? study.linearDurationSec
+                                : p == RotationProfile.Spring ? study.springDurationSec : study.linearDurationSec;
+                var v = StartRecording((wa3 ? "compare_wa3_" : "compare_") + p.ToString().ToLower(), 60);
                 float lastYaw = study.rig.eulerAngles.y, speed = 0f, turnStart = -1f;
                 v.captionText = () =>
                 {

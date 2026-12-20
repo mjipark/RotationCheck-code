@@ -1,0 +1,7 @@
+participant=P02 condition=Linear session=1 date=2026-12-02 ending=completed
+SSQ pre  items: 0 1 1 0 1 0 0 0 1 1 3 0 0 0 1 1 | N=28.6 O=53.1 D=69.6 TS=56.1 (16/16)
+SSQ post items: 2 2 1 1 0 0 1 1 0 0 0 2 1 0 1 0 | N=47.7 O=45.5 D=55.7 TS=56.1 (16/16)
+FMS by minute: 1:5 2:5 3:5 4:5 5:10 6:13 7:13 8:14 9:14 10:16
+expected=7 control=7
+star: At the star because I was told to
+notes: feeling slight dizziness at the minute of 4-5, slight head movement | .
